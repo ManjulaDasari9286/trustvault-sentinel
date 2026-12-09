@@ -123,13 +123,17 @@ async function refreshDocuments() {
 function setSignedIn(user, csrfToken) {
   state.user = user;
   state.csrfToken = csrfToken;
+  state.documents = [];
   authScreen.hidden = true;
   vaultScreen.hidden = false;
   $("#logout-button").hidden = false;
   $("#integrity-button").hidden = false;
   $("#session-indicator").hidden = false;
   $("#welcome-copy").textContent = `${user.email} · ${user.role === "ADMIN" ? "Administrator access" : "Your security perimeter is active"}`;
-  refreshDocuments().catch((error) => toast(error.message, true));
+  // Render a complete workspace immediately. If the document request is slow or
+  // fails, the user still sees useful next actions instead of a blank page.
+  renderDocuments();
+  refreshDocuments().catch((error) => toast(`Workspace refresh failed: ${error.message}`, true));
 }
 
 function setSignedOut() {
@@ -170,9 +174,9 @@ async function submitAuth(event, endpoint) {
   }
 }
 
-function openShare(document) {
-  state.selected = document;
-  $("#share-document-name").textContent = document.filename;
+function openShare(doc) {
+  state.selected = doc;
+  $("#share-document-name").textContent = doc.filename;
   $("#share-email").value = "";
   renderShares();
   $("#share-dialog").showModal();
@@ -213,9 +217,9 @@ function renderShares() {
   }));
 }
 
-async function openAudit(document) {
+async function openAudit(doc) {
   try {
-    const data = await api(`/api/documents/${encodeURIComponent(document.id)}/audit`);
+    const data = await api(`/api/documents/${encodeURIComponent(doc.id)}/audit`);
     renderIntegrity($("#audit-integrity"), data.integrity);
     const list = $("#audit-list");
     list.replaceChildren(...data.entries.map((entry) => {
@@ -255,10 +259,10 @@ function renderIntegrity(container, integrity) {
   container.append(heading, copy);
 }
 
-async function deleteDocument(document) {
-  if (!confirm(`Permanently delete “${document.filename}”? This cannot be undone.`)) return;
+async function deleteDocument(doc) {
+  if (!confirm(`Permanently delete “${doc.filename}”? This cannot be undone.`)) return;
   try {
-    await api(`/api/documents/${encodeURIComponent(document.id)}`, { method: "DELETE" });
+    await api(`/api/documents/${encodeURIComponent(doc.id)}`, { method: "DELETE" });
     toast("Document deleted. The audit evidence remains.");
     await refreshDocuments();
   } catch (error) { toast(error.message, true); }
