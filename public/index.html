@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="TrustVault Sentinel — zero-trust confidential document sharing.">
+    <title>TrustVault Sentinel</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="TrustVault Sentinel home">
+        <span class="brand-mark" aria-hidden="true">⌬</span>
+        <span>TrustVault <b>Sentinel</b></span>
+      </a>
+      <div class="header-actions">
+        <span id="session-indicator" class="session-indicator" hidden><i></i><span>Secure session</span></span>
+        <button id="integrity-button" class="text-button" type="button" hidden>Integrity Center</button>
+        <button id="logout-button" class="text-button" type="button" hidden>Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="auth-screen" class="auth-layout">
+        <div class="intro-panel">
+          <p class="eyebrow">ZERO-TRUST DOCUMENT CONTROL</p>
+          <h1>When access ends,<br><em>access ends.</em></h1>
+          <p class="intro-copy">Share confidential files with proof that only the right person reached them. Every request is checked at the vault, every revocation is immediate, and every security event is signed.</p>
+          <div class="assurance-list">
+            <div><span class="assurance-icon">01</span><p><b>Private by default</b><small>No public bucket. No permanent file links.</small></p></div>
+            <div><span class="assurance-icon">02</span><p><b>Revocation at request time</b><small>Old links cannot bypass a changed permission.</small></p></div>
+            <div><span class="assurance-icon">03</span><p><b>Cryptographic audit evidence</b><small>Append-only, hash-chained and signature-verified.</small></p></div>
+          </div>
+        </div>
+
+        <section class="auth-card" aria-label="Account access">
+          <div class="auth-tabs" role="tablist">
+            <button class="auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Sign in</button>
+            <button class="auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Create account</button>
+          </div>
+          <form id="login-form" class="auth-form">
+            <h2>Welcome back</h2>
+            <p>Use your protected TrustVault account.</p>
+            <label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@company.com"></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="Your password"></label>
+            <button class="primary-button" type="submit">Open secure vault</button>
+          </form>
+          <form id="register-form" class="auth-form" hidden>
+            <h2>Create your vault</h2>
+            <p>Use at least 12 characters for your passphrase.</p>
+            <label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@company.com"></label>
+            <label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" required placeholder="12+ characters"></label>
+            <button class="primary-button" type="submit">Create secure account</button>
+          </form>
+          <p class="form-security-note">Protected with server-side authorization, strict sessions, and CSRF validation.</p>
+        </section>
+      </section>
+
+      <section id="vault-screen" hidden>
+        <div class="vault-hero">
+          <div>
+            <p class="eyebrow">DOCUMENT CONTROL PLANE</p>
+            <h1>Your secure workspace</h1>
+            <p id="welcome-copy">Loading your access profile…</p>
+          </div>
+          <button id="open-upload" class="primary-button" type="button"><span aria-hidden="true">+</span> Upload document</button>
+        </div>
+
+        <div class="trust-strip" aria-label="Security capabilities">
+          <span><i class="shield-dot"></i> Server-enforced permissions</span>
+          <span><i class="shield-dot"></i> AES-256-GCM encrypted storage</span>
+          <span><i class="shield-dot"></i> Signed audit ledger</span>
+        </div>
+
+        <section class="document-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">OWNED BY YOU</p><h2>Your documents</h2></div>
+            <span id="owned-count" class="count-badge">0 files</span>
+          </div>
+          <div id="owned-documents" class="document-grid" aria-live="polite"></div>
+        </section>
+
+        <section class="document-section shared-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">SHARED WITH YOU</p><h2>Granted access</h2></div>
+            <span id="shared-count" class="count-badge">0 files</span>
+          </div>
+          <div id="shared-documents" class="document-grid" aria-live="polite"></div>
+        </section>
+      </section>
+    </main>
+
+    <dialog id="upload-dialog" class="dialog">
+      <form id="upload-form" method="dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">ENCRYPT BEFORE STORAGE</p><h2>Upload a document</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
+        <label class="drop-zone" for="upload-file"><input id="upload-file" type="file" accept=".pdf,.txt,.md,.json,.jpg,.jpeg,.png,.webp" required><span class="upload-glyph">↥</span><b>Select a file</b><small>PDF, text, JSON or images · maximum 8 MB</small></label>
+        <p id="selected-file" class="selected-file">No file selected</p>
+        <button class="primary-button" type="submit">Encrypt and store</button>
+      </form>
+    </dialog>
+
+    <dialog id="share-dialog" class="dialog">
+      <form id="share-form" method="dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">OWNER-APPROVED ACCESS</p><h2>Share document</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
+        <p id="share-document-name" class="document-label"></p>
+        <label>Recipient email<input id="share-email" type="email" required placeholder="colleague@company.com"></label>
+        <label>Permission<select id="share-permission"><option value="VIEW">View only</option><option value="DOWNLOAD">View and download</option></select></label>
+        <button class="primary-button" type="submit">Grant access</button>
+        <div class="share-list-wrap"><p class="list-title">Current access</p><div id="share-list" class="share-list"></div></div>
+      </form>
+    </dialog>
+
+    <dialog id="audit-dialog" class="dialog audit-dialog">
+      <div>
+        <div class="dialog-heading"><div><p class="eyebrow">CRYPTOGRAPHIC EVIDENCE</p><h2>Audit trail</h2></div><button class="icon-button" id="close-audit" type="button" aria-label="Close">×</button></div>
+        <div id="audit-integrity" class="integrity-result"></div>
+        <div id="audit-list" class="audit-list"></div>
+      </div>
+    </dialog>
+
+    <dialog id="integrity-dialog" class="dialog integrity-dialog">
+      <div>
+        <div class="dialog-heading"><div><p class="eyebrow">VAULT-WIDE CRYPTOGRAPHIC CHECK</p><h2>Integrity Center</h2></div><button class="icon-button" id="close-integrity" type="button" aria-label="Close">×</button></div>
+        <div id="global-integrity" class="integrity-result large"></div>
+        <div class="integrity-explainer"><b>How it works</b><p>Each audit event includes the previous event hash and an Ed25519 signature. The verifier recomputes every hash and signature from the first record to the ledger head.</p></div>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

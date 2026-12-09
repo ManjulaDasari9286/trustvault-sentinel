@@ -1,0 +1,15 @@
+{
+  "name": "trustvault-sentinel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-trust document sharing with immediate revocation and tamper-evident audit proof.",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node tests/security.test.mjs"
+  }
+}

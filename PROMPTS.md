@@ -1,0 +1,35 @@
+# AI prompt log
+
+This file records how AI assistance was used and checked during development.
+
+## 2026-12-09 — Architecture
+
+**Prompt:** “Design a secure document-sharing app that makes immediate revocation and tamper-evident audit logging demonstrable.”
+
+**Useful output:** Centralise authorization on the server, use private storage, avoid permanent signed URLs, and use a hash-linked signed audit ledger.
+
+**What I verified/changed:** I kept permission state in the database rather than in a client JWT. This is essential because a permission embedded in a token would remain valid after revocation. I used Ed25519 signatures in addition to hash chaining so a changed database row is detectable.
+
+## 2026-12-09 — View-only limitation
+
+**Prompt:** “Can a web app guarantee that an authorised viewer cannot save a document?”
+
+**Useful output:** It cannot prevent screenshots or a browser user saving bytes it has received.
+
+**What I verified/changed:** The server strictly denies the dedicated download API to view-only users. `THREATS.md` transparently documents the browser-viewer limitation and the next production improvement: render watermarked previews rather than returning original bytes.
+
+## 2026-12-09 — Audit log design
+
+**Prompt:** “Does a blockchain solve an application audit-log requirement?”
+
+**Useful output:** No; it adds complexity without proving server-side authorization. An append-only ledger with signatures is enough for a small system.
+
+**What I verified/changed:** I did not add blockchain. SQLite triggers block app-level update/delete, while canonical records, linked SHA-256 hashes, and Ed25519 signatures detect database alteration.
+
+## 2026-12-09 — Security test review
+
+**Prompt:** “List direct API tests that prove document authorisation, owner-only sharing, and revocation.”
+
+**Useful output:** Test different accounts against the same document ID and repeat a previously successful request after revocation.
+
+**What I verified/changed:** The automated test suite performs those exact requests over HTTP rather than trusting the frontend UI.
