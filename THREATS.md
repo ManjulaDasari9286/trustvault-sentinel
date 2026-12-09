@@ -19,6 +19,7 @@
 | Public object-storage link leaks a file | Encrypted files are stored outside `public/`; the browser only receives bytes from an authorised application route. | Manual check: no `data/files` route exists |
 | Database audit entry edited or deleted through the app | There is no mutation API and SQLite triggers reject update/delete against `audit_logs`. | `audit rows cannot be updated` test |
 | A database copy is altered offline | Entries are hash-chained and Ed25519 signed. Integrity validation recomputes hashes and verifies signatures. | Integrity Center and `audit signature chain verifies` test |
+| A security reviewer needs independent evidence | Owners/admins can export an audit-proof JSON bundle with the document hash, signed ledger entries, integrity status, and public verification key. | Owner-only `audit-proof` API route |
 | Stolen session replayed from another site | Cookies are `HttpOnly`, `SameSite=Strict`, `Secure` in production, and authenticated mutations need a CSRF token. | Inspect cookie and CSRF rejection behavior |
 | Password database disclosure | Passwords are salted with a memory-hard `scrypt` derivation; plaintext passwords are never stored. | Inspect `users.password_hash` in a local development DB |
 | Brute-force sign-in | Login attempts are rate-limited per IP/email in process; production should replace this with Redis/edge rate limiting. | Six rapid invalid attempts return `429` |

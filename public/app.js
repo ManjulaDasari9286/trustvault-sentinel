@@ -79,7 +79,8 @@ function card(doc) {
   if (doc.isOwner || state.user.role === "ADMIN") {
     actions.append(button("Share", "share"));
     actions.append(button("Audit", "audit"));
-    if (doc.isOwner) actions.append(button("Delete", "delete", "danger"));
+    actions.append(button("Proof", "proof"));
+    if (doc.isOwner || state.user.role === "ADMIN") actions.append(button("Delete", "delete", "danger"));
   }
   actions.addEventListener("click", async (event) => {
     const action = event.target.dataset.action;
@@ -88,6 +89,7 @@ function card(doc) {
     if (action === "download") window.location.assign(`/api/documents/${encodeURIComponent(doc.id)}/download`);
     if (action === "share") openShare(doc);
     if (action === "audit") openAudit(doc);
+    if (action === "proof") window.location.assign(`/api/documents/${encodeURIComponent(doc.id)}/audit-proof`);
     if (action === "delete") await deleteDocument(doc);
   });
   node.append(top, actions);

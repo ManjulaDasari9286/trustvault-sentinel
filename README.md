@@ -26,6 +26,7 @@ npm test
 - File bytes are never under `public/` and no storage URL is given to the browser.
 - The `view` and `download` endpoints both re-check the current database permission. A revoked user cannot reuse an earlier URL.
 - `audit_logs` is append-only at database level. Each row includes the preceding hash plus an Ed25519 signature. The Integrity Center re-verifies the complete chain.
+- An owner or admin can download a signed **audit-proof bundle** containing the document fingerprint, relevant ledger events, verifier result, and public verification key. This is TrustVault Sentinel's differentiating incident-evidence feature.
 
 ## Roles and permission rules
 

@@ -91,6 +91,16 @@ test("server authorisation, permission levels, and immediate revocation hold und
 
   const staleUrl = await request(`/api/documents/${documentId}/view`, { cookie: viewer.cookie });
   assert.equal(staleUrl.response.status, 403, "the same URL must fail after revocation");
+
+  const deniedProof = await request(`/api/documents/${documentId}/audit-proof`, { cookie: viewer.cookie });
+  assert.equal(deniedProof.response.status, 403, "a recipient cannot export the owner's audit evidence");
+
+  const proof = await request(`/api/documents/${documentId}/audit-proof`, { cookie: owner.cookie });
+  assert.equal(proof.response.status, 200);
+  assert.equal(proof.data.format, "trustvault-sentinel-audit-proof/v1");
+  assert.equal(proof.data.document.contentSha256, "f4b4c875c4a1859660f96cfcd5070c10bc4d3f2b3ce0c1bc906ccc2f8f23e0f7");
+  assert.equal(proof.data.integrity.valid, true);
+  assert.match(proof.data.auditPublicKey, /BEGIN PUBLIC KEY/);
 });
 
 test("audit rows are append-only and the signed hash chain verifies", async () => {

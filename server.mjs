@@ -228,6 +228,7 @@ function createVaultServer(options = {}) {
   createSchema(db);
   const masterKey = encryptionKey(dataDir);
   const { privateKey, publicKey } = auditKeys(dataDir);
+  const auditPublicKeyPem = publicKey.export({ format: "pem", type: "spki" });
   const loginAttempts = new Map();
 
   function auditPayload(row) {
@@ -518,10 +519,12 @@ function createVaultServer(options = {}) {
       if (req.method === "GET" && pathname === "/api/documents") {
         const session = authenticated(req, res);
         if (!session) return;
-        const documents = db.prepare(`SELECT DISTINCT documents.* FROM documents
-          LEFT JOIN document_permissions ON document_permissions.document_id = documents.id
-          WHERE documents.owner_id = ? OR (document_permissions.user_id = ? AND document_permissions.active = 1)
-          ORDER BY documents.created_at DESC`).all(session.user.id, session.user.id);
+        const documents = session.user.role === "ADMIN"
+          ? db.prepare("SELECT * FROM documents ORDER BY created_at DESC").all()
+          : db.prepare(`SELECT DISTINCT documents.* FROM documents
+              LEFT JOIN document_permissions ON document_permissions.document_id = documents.id
+              WHERE documents.owner_id = ? OR (document_permissions.user_id = ? AND document_permissions.active = 1)
+              ORDER BY documents.created_at DESC`).all(session.user.id, session.user.id);
         return json(res, 200, { documents: documents.map((document) => publicDocument(document, session.user)) });
       }
 
@@ -660,6 +663,43 @@ function createVaultServer(options = {}) {
         const entries = db.prepare("SELECT * FROM audit_logs WHERE document_id = ? ORDER BY sequence_number DESC").all(documentId)
           .map((entry) => ({ ...entry, metadata: JSON.parse(entry.metadata_json), metadata_json: undefined }));
         return json(res, 200, { entries, integrity: verifyAudit() });
+      }
+
+      const auditProofMatch = pathname.match(/^\/api\/documents\/([^/]+)\/audit-proof$/);
+      if (auditProofMatch && req.method === "GET") {
+        const session = authenticated(req, res);
+        if (!session) return;
+        const documentId = decodeURIComponent(auditProofMatch[1]);
+        const access = currentPermission(session.user, documentId);
+        if (!access.document) return failure(res, 404, "Document not found");
+        if (!(access.isOwner || session.user.role === "ADMIN")) {
+          appendAudit(session.user.id, "AUDIT_PROOF_EXPORT_DENIED", documentId, { outcome: "DENIED" });
+          return failure(res, 403, "Only the owner or an admin can export audit evidence");
+        }
+        appendAudit(session.user.id, "AUDIT_PROOF_EXPORTED", documentId, {});
+        const entries = db.prepare("SELECT * FROM audit_logs WHERE document_id = ? ORDER BY sequence_number ASC").all(documentId)
+          .map((entry) => ({ ...entry, metadata: JSON.parse(entry.metadata_json), metadata_json: undefined }));
+        const proof = {
+          format: "trustvault-sentinel-audit-proof/v1",
+          exportedAt: now(),
+          document: {
+            id: access.document.id,
+            filename: access.document.original_name,
+            contentSha256: access.document.content_sha256,
+            createdAt: access.document.created_at
+          },
+          auditPublicKey: auditPublicKeyPem,
+          integrity: verifyAudit(),
+          entries
+        };
+        const output = JSON.stringify(proof, null, 2);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": Buffer.byteLength(output),
+          "Content-Disposition": `attachment; filename="audit-proof-${access.document.id}.json"`,
+          "Cache-Control": "no-store, private"
+        });
+        return res.end(output);
       }
 
       const deleteMatch = pathname.match(/^\/api\/documents\/([^/]+)$/);
