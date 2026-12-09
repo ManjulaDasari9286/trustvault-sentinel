@@ -20,13 +20,15 @@ npm test
 
 ## Security model
 
-- Passwords use salted `scrypt` hashes; sessions are opaque, server-side records in `HttpOnly`, `SameSite=Strict` cookies.
-- Every state-changing authenticated request needs the per-session CSRF header.
+- Passwords use salted `scrypt` hashes. Browser session tokens are opaque, live in `HttpOnly`, `SameSite=Strict` cookies, and only their SHA-256 hashes are stored in the database.
+- Every state-changing authenticated request must pass both a per-session CSRF token and same-origin check. This is defense in depth against cross-site request forgery.
 - Files are AES-256-GCM encrypted before being written to disk. Each document uses a distinct data-encryption key; that key is wrapped by a vault master key.
+- Uploads are size-limited, MIME allow-listed, and checked against their file signature/structure. Decrypted content is re-hashed against its original SHA-256 fingerprint before it is returned.
 - File bytes are never under `public/` and no storage URL is given to the browser.
 - The `view` and `download` endpoints both re-check the current database permission. A revoked user cannot reuse an earlier URL.
 - `audit_logs` is append-only at database level. Each row includes the preceding hash plus an Ed25519 signature. The Integrity Center re-verifies the complete chain.
 - An owner or admin can download a signed **audit-proof bundle** containing the document fingerprint, relevant ledger events, verifier result, and public verification key. This is TrustVault Sentinel's differentiating incident-evidence feature.
+- Browser defenses include CSP, HSTS in production, anti-framing, MIME-sniffing prevention, cross-origin isolation headers, and no-store caching for protected responses.
 
 ## Roles and permission rules
 

@@ -150,7 +150,13 @@ function setSecurityHeaders(res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  res.setHeader("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  res.setHeader("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'");
 }
 
 function createSchema(db) {
@@ -167,6 +173,7 @@ function createSchema(db) {
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT,
       csrf_token TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL
@@ -217,6 +224,16 @@ function createSchema(db) {
       SELECT RAISE(ABORT, 'audit_logs is append-only');
     END;
   `);
+  // Existing local databases predate token_hash. The migration leaves old
+  // sessions invalid rather than continuing to accept a raw DB-stored token.
+  const sessionColumns = db.prepare("PRAGMA table_info(sessions)").all().map((column) => column.name);
+  if (!sessionColumns.includes("token_hash")) {
+    db.exec("ALTER TABLE sessions ADD COLUMN token_hash TEXT");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS sessions_token_hash_idx ON sessions(token_hash)");
+  // Legacy records stored the browser bearer token in `id`. They are not
+  // accepted by sessionFor and are removed on startup to complete the migration.
+  db.prepare("DELETE FROM sessions WHERE token_hash IS NULL").run();
 }
 
 function createVaultServer(options = {}) {
@@ -278,8 +295,8 @@ function createVaultServer(options = {}) {
 
   function createSession(userId) {
     const session = { id: id(32), csrfToken: id(24), expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 8).toISOString() };
-    db.prepare("INSERT INTO sessions (id, user_id, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(session.id, userId, session.csrfToken, session.expiresAt, now());
+    db.prepare("INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id(), userId, sha256(session.id), session.csrfToken, session.expiresAt, now());
     return session;
   }
 
@@ -288,7 +305,7 @@ function createVaultServer(options = {}) {
     if (!sid) return null;
     const record = db.prepare(`SELECT sessions.id as session_id, sessions.csrf_token, sessions.expires_at,
       users.id, users.email, users.role FROM sessions JOIN users ON users.id = sessions.user_id
-      WHERE sessions.id = ? AND sessions.expires_at > ?`).get(sid, now());
+      WHERE sessions.token_hash = ? AND sessions.expires_at > ?`).get(sha256(sid), now());
     return record ? {
       id: record.session_id,
       csrfToken: record.csrf_token,
@@ -317,7 +334,14 @@ function createVaultServer(options = {}) {
   }
 
   function csrf(req, res, session) {
-    if (!session || req.headers["x-csrf-token"] !== session.csrfToken) {
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    const protocol = String(req.headers["x-forwarded-proto"] || (process.env.NODE_ENV === "production" ? "https" : "http")).split(",")[0].trim();
+    const sameOrigin = !origin || (host && origin === `${protocol}://${host}`);
+    const supplied = String(req.headers["x-csrf-token"] || "");
+    const expected = String(session?.csrfToken || "");
+    const validToken = supplied.length === expected.length && supplied.length > 0 && crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+    if (!session || !sameOrigin || !validToken) {
       failure(res, 403, "Invalid CSRF token");
       return false;
     }
@@ -380,11 +404,32 @@ function createVaultServer(options = {}) {
     unwrap.setAuthTag(Buffer.from(wrapped.tag, "base64"));
     const documentKey = Buffer.concat([unwrap.update(Buffer.from(wrapped.key, "base64")), unwrap.final()]);
     const stored = await fsp.readFile(path.join(filesDir, document.storage_name));
-    if (stored.length < 29) throw new Error("Encrypted file is invalid");
+    if (stored.length < 29) {
+      const error = new Error("Document integrity verification failed");
+      error.status = 500;
+      throw error;
+    }
     const decipher = crypto.createDecipheriv("aes-256-gcm", documentKey, stored.subarray(0, 12));
     decipher.setAAD(Buffer.from(document.id));
     decipher.setAuthTag(stored.subarray(12, 28));
-    return Buffer.concat([decipher.update(stored.subarray(28)), decipher.final()]);
+    const plain = Buffer.concat([decipher.update(stored.subarray(28)), decipher.final()]);
+    if (sha256(plain) !== document.content_sha256) {
+      const error = new Error("Document integrity verification failed");
+      error.status = 500;
+      throw error;
+    }
+    return plain;
+  }
+
+  function contentMatchesMime(plain, mimeType) {
+    if (mimeType === "application/pdf") return plain.subarray(0, 5).toString("ascii") === "%PDF-";
+    if (mimeType === "image/jpeg") return plain.length >= 3 && plain[0] === 0xff && plain[1] === 0xd8 && plain[2] === 0xff;
+    if (mimeType === "image/png") return plain.length >= 8 && plain.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    if (mimeType === "image/webp") return plain.length >= 12 && plain.subarray(0, 4).toString("ascii") === "RIFF" && plain.subarray(8, 12).toString("ascii") === "WEBP";
+    if (mimeType === "application/json") {
+      try { JSON.parse(plain.toString("utf8")); return true; } catch { return false; }
+    }
+    return !plain.includes(0);
   }
 
   function publicDocument(document, user) {
@@ -538,6 +583,7 @@ function createVaultServer(options = {}) {
         if (!/^[A-Za-z0-9+/]+={0,2}$/.test(String(body.contentBase64 || ""))) return failure(res, 400, "File payload is invalid");
         const plain = Buffer.from(body.contentBase64, "base64");
         if (!plain.length || plain.length > MAX_UPLOAD_BYTES) return failure(res, 413, "Files must be between 1 byte and 8 MB");
+        if (!contentMatchesMime(plain, mimeType)) return failure(res, 400, "File contents do not match the declared type");
         const document = {
           id: id(), ownerId: session.user.id, originalName: filename, mimeType,
           sizeBytes: plain.length, storageName: `${id(24)}.vault`, contentSha256: sha256(plain), createdAt: now()

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
+import crypto from "node:crypto";
 import { createVaultServer } from "../server.mjs";
 
 let vault;
@@ -14,8 +15,8 @@ function cookieFrom(response) {
   return cookie?.split(";")[0] || "";
 }
 
-async function request(route, { method = "GET", cookie, csrf, body } = {}) {
-  const headers = {};
+async function request(route, { method = "GET", cookie, csrf, body, extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (cookie) headers.Cookie = cookie;
   if (csrf) headers["X-CSRF-Token"] = csrf;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -56,14 +57,27 @@ test("server authorisation, permission levels, and immediate revocation hold und
   assert.equal(upload.response.status, 201);
   const documentId = upload.data.document.id;
 
+  const spoofedUpload = await request("/api/documents", {
+    method: "POST", cookie: owner.cookie, csrf: owner.csrf,
+    body: { filename: "not-really-a-pdf.pdf", mimeType: "application/pdf", contentBase64: Buffer.from("not a PDF").toString("base64") }
+  });
+  assert.equal(spoofedUpload.response.status, 400, "a claimed MIME type must match the file signature");
+
   const directGuess = await request(`/api/documents/${documentId}/view`, { cookie: intruder.cookie });
   assert.equal(directGuess.response.status, 403, "an unshared account cannot read a guessed document ID");
 
   const crossSiteShare = await request(`/api/documents/${documentId}/shares`, {
+    method: "POST", cookie: owner.cookie, csrf: owner.csrf,
+    extraHeaders: { Origin: "https://attacker.example" },
+    body: { email: viewer.user.email, permission: "VIEW" }
+  });
+  assert.equal(crossSiteShare.response.status, 403, "cross-origin state changes fail even with a stolen CSRF token");
+
+  const missingCsrfShare = await request(`/api/documents/${documentId}/shares`, {
     method: "POST", cookie: owner.cookie,
     body: { email: viewer.user.email, permission: "VIEW" }
   });
-  assert.equal(crossSiteShare.response.status, 403, "state changes require the session CSRF token");
+  assert.equal(missingCsrfShare.response.status, 403, "state changes require the session CSRF token");
 
   const share = await request(`/api/documents/${documentId}/shares`, {
     method: "POST", cookie: owner.cookie, csrf: owner.csrf,
@@ -101,6 +115,11 @@ test("server authorisation, permission levels, and immediate revocation hold und
   assert.equal(proof.data.document.contentSha256, "f4b4c875c4a1859660f96cfcd5070c10bc4d3f2b3ce0c1bc906ccc2f8f23e0f7");
   assert.equal(proof.data.integrity.valid, true);
   assert.match(proof.data.auditPublicKey, /BEGIN PUBLIC KEY/);
+
+  const storedDocument = vault.db.prepare("SELECT storage_name FROM documents WHERE id = ?").get(documentId);
+  await fs.writeFile(path.join(tempDir, "files", storedDocument.storage_name), Buffer.from("tampered encrypted bytes"));
+  const tamperedRead = await request(`/api/documents/${documentId}/view`, { cookie: owner.cookie });
+  assert.equal(tamperedRead.response.status, 500, "AEAD encryption rejects a modified encrypted file");
 });
 
 test("audit rows are append-only and the signed hash chain verifies", async () => {
@@ -108,6 +127,10 @@ test("audit rows are append-only and the signed hash chain verifies", async () =
   assert.equal(integrity.response.status, 401, "integrity endpoint is not public");
 
   const auditor = await register("auditor@example.com");
+  const rawCookieToken = auditor.cookie.split("=")[1];
+  const storedSession = vault.db.prepare("SELECT id, token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").get(auditor.user.id);
+  assert.notEqual(storedSession.id, rawCookieToken, "the database record ID is not the browser token");
+  assert.equal(storedSession.token_hash, crypto.createHash("sha256").update(rawCookieToken).digest("hex"), "only a hash of the browser session token is stored");
   const authenticatedIntegrity = await request("/api/integrity", { cookie: auditor.cookie });
   assert.equal(authenticatedIntegrity.response.status, 200);
   assert.equal(authenticatedIntegrity.data.valid, true);

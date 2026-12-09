@@ -43,3 +43,13 @@ This file records how AI assistance was used and checked during development.
 **What I verified/changed:** I added a signed audit-proof export. It includes the original-content SHA-256 fingerprint, signed relevant events, ledger verification result, and the Ed25519 public key. Export itself is owner/admin-only and audited.
 
 **AI error caught:** An initially suggested expected SHA-256 fixture did not match the known test text. The automated test failed, I recomputed the digest independently with Node's `crypto` module, corrected the fixture, and reran the full suite. This is why cryptographic values are tested rather than copied from generated text.
+
+## 2026-12-09 — CNS hardening pass
+
+**Prompt:** “Review a zero-trust file-sharing service for practical Computer Network Security controls that can be implemented without weakening immediate revocation.”
+
+**Useful output:** Use defense in depth: hash bearer sessions at rest, require both Origin and CSRF protection for writes, validate file content instead of trusting MIME, and verify content integrity after decryption.
+
+**What I verified/changed:** I implemented those controls using Node's standard cryptography APIs and added direct tests for a spoofed PDF, a cross-origin request carrying a valid CSRF token, a token-hash-only session record, and a modified encrypted file.
+
+**AI limitation caught:** A generic suggestion to keep legacy raw-token session records during migration would preserve a database replay risk. Existing raw-token sessions are now simply no longer accepted after the upgrade; users sign in again and receive token-hash-backed sessions.
