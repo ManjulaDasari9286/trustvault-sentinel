@@ -24,6 +24,7 @@
         <span>TrustVault <b>Sentinel</b></span>
       </a>
       <div class="header-actions">
+        <span id="account-chip" class="account-chip" hidden><b id="account-initial">T</b><span id="account-email">Signed in</span></span>
         <span id="session-indicator" class="session-indicator" hidden><i></i><span>Secure session</span></span>
         <button id="integrity-button" class="text-button" type="button" hidden>Integrity Center</button>
         <button id="logout-button" class="text-button" type="button" hidden>Sign out</button>
@@ -82,6 +83,24 @@
           <span><i class="shield-dot"></i> Signed audit ledger</span>
           <span><i class="shield-dot"></i> Origin + CSRF write gate</span>
         </div>
+
+        <section class="security-summary" aria-label="Workspace security summary">
+          <article class="summary-card">
+            <span class="summary-label">Protected documents</span>
+            <strong id="stat-owned">0</strong>
+            <small>Owned by you</small>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">Active grants</span>
+            <strong id="stat-shared">0</strong>
+            <small>Shared with you</small>
+          </article>
+          <article class="summary-card summary-assurance">
+            <span class="summary-label">Security posture</span>
+            <strong id="stat-audit">Verified</strong>
+            <small><i class="shield-dot"></i> Signed audit controls active</small>
+          </article>
+        </section>
 
         <section class="document-section">
           <div class="section-heading">

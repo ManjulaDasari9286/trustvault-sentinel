@@ -103,15 +103,36 @@ function empty(message) {
   return node;
 }
 
+function ownerEmptyState() {
+  const node = document.createElement("div");
+  node.className = "empty-card empty-workspace";
+  const eyebrow = document.createElement("span");
+  eyebrow.className = "empty-kicker";
+  eyebrow.textContent = "YOUR VAULT IS READY";
+  const heading = document.createElement("strong");
+  heading.textContent = "Protect your first document";
+  const copy = document.createElement("p");
+  copy.textContent = "Upload a file to encrypt it, keep it private by default, and create signed evidence from the first security event.";
+  const action = document.createElement("button");
+  action.type = "button";
+  action.className = "primary-button empty-upload";
+  action.textContent = "Upload your first document";
+  action.addEventListener("click", () => $("#upload-dialog").showModal());
+  node.append(eyebrow, heading, copy, action);
+  return node;
+}
+
 function renderDocuments() {
   const owned = state.documents.filter((document) => document.isOwner);
   const shared = state.documents.filter((document) => !document.isOwner);
   const ownedContainer = $("#owned-documents");
   const sharedContainer = $("#shared-documents");
-  ownedContainer.replaceChildren(...(owned.length ? owned.map(card) : [empty("No documents yet. Upload your first protected file.")]));
+  ownedContainer.replaceChildren(...(owned.length ? owned.map(card) : [ownerEmptyState()]));
   sharedContainer.replaceChildren(...(shared.length ? shared.map(card) : [empty("No active documents have been shared with you.")]));
   $("#owned-count").textContent = `${owned.length} ${owned.length === 1 ? "file" : "files"}`;
   $("#shared-count").textContent = `${shared.length} ${shared.length === 1 ? "file" : "files"}`;
+  $("#stat-owned").textContent = String(owned.length);
+  $("#stat-shared").textContent = String(shared.length);
 }
 
 async function refreshDocuments() {
@@ -129,6 +150,9 @@ function setSignedIn(user, csrfToken) {
   $("#logout-button").hidden = false;
   $("#integrity-button").hidden = false;
   $("#session-indicator").hidden = false;
+  $("#account-chip").hidden = false;
+  $("#account-initial").textContent = user.email.slice(0, 1).toUpperCase();
+  $("#account-email").textContent = user.email;
   $("#welcome-copy").textContent = `${user.email} · ${user.role === "ADMIN" ? "Administrator access" : "Your security perimeter is active"}`;
   // Render a complete workspace immediately. If the document request is slow or
   // fails, the user still sees useful next actions instead of a blank page.
@@ -145,6 +169,7 @@ function setSignedOut() {
   $("#logout-button").hidden = true;
   $("#integrity-button").hidden = true;
   $("#session-indicator").hidden = true;
+  $("#account-chip").hidden = true;
 }
 
 function showTab(tab) {
