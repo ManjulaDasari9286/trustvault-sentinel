@@ -147,3 +147,30 @@ test("audit rows are append-only and the signed hash chain verifies", async () =
   assert.equal(verified.valid, true);
   assert.ok(verified.checked >= 1);
 });
+
+test("deployment audit keys accept escaped and base64-encoded PEM values", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("ed25519");
+  const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+  const previousAuditKey = process.env.AUDIT_PRIVATE_KEY;
+
+  try {
+    for (const configuredKey of [
+      pem.replace(/\n/g, "\\n"),
+      Buffer.from(pem).toString("base64")
+    ]) {
+      const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "trustvault-deploy-key-"));
+      let configuredVault;
+      try {
+        process.env.AUDIT_PRIVATE_KEY = configuredKey;
+        configuredVault = createVaultServer({ dataDir });
+        assert.equal(configuredVault.verifyAudit().valid, true);
+      } finally {
+        configuredVault?.close();
+        await fs.rm(dataDir, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    if (previousAuditKey === undefined) delete process.env.AUDIT_PRIVATE_KEY;
+    else process.env.AUDIT_PRIVATE_KEY = previousAuditKey;
+  }
+});

@@ -129,7 +129,28 @@ function encryptionKey(dataDir) {
 
 function auditKeys(dataDir) {
   if (process.env.AUDIT_PRIVATE_KEY) {
-    const privateKey = crypto.createPrivateKey(process.env.AUDIT_PRIVATE_KEY.replace(/\\n/g, "\n"));
+    let configuredKey = process.env.AUDIT_PRIVATE_KEY.trim();
+    if ((configuredKey.startsWith('"') && configuredKey.endsWith('"')) ||
+        (configuredKey.startsWith("'") && configuredKey.endsWith("'"))) {
+      configuredKey = configuredKey.slice(1, -1);
+    }
+    configuredKey = configuredKey
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\r\n/g, "\n");
+    if (!configuredKey.includes("-----BEGIN")) {
+      const decodedKey = Buffer.from(configuredKey, "base64").toString("utf8").trim();
+      if (decodedKey.startsWith("-----BEGIN ")) configuredKey = decodedKey;
+    }
+    let privateKey;
+    try {
+      privateKey = crypto.createPrivateKey(configuredKey);
+    } catch (error) {
+      throw new Error("AUDIT_PRIVATE_KEY must be a valid Ed25519 PKCS#8 PEM or base64-encoded PEM", { cause: error });
+    }
+    if (privateKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("AUDIT_PRIVATE_KEY must contain an Ed25519 private key");
+    }
     return { privateKey, publicKey: crypto.createPublicKey(privateKey) };
   }
   const keyPath = path.join(dataDir, ".audit-ed25519.json");

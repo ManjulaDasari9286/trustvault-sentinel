@@ -117,7 +117,9 @@ Copy [`.env.example`](.env.example) to `.env` when you need custom settings.
 | `NODE_ENV` | No | `development` | Enables production security behavior |
 | `ADMIN_EMAIL` | No | - | Promotes the first matching registered account to admin |
 | `VAULT_MASTER_KEY` | Production | Generated locally | 32-byte, base64-encoded vault master key |
-| `AUDIT_PRIVATE_KEY` | Production | Generated locally | PEM-encoded Ed25519 private key |
+| `AUDIT_PRIVATE_KEY` | Production | Generated locally | Ed25519 PKCS#8 PEM (raw, escaped-newline, or base64-encoded PEM) |
+
+For Render, set `AUDIT_PRIVATE_KEY` to the complete Ed25519 PKCS#8 private key PEM, preserving its line breaks. If your provider does not preserve multiline values, set it to the base64 encoding of the complete PEM instead. Do not include an unrelated key format such as RSA.
 
 Generate a deployment vault key:
 
