@@ -116,7 +116,12 @@ async function passwordMatches(password, stored) {
 
 function encryptionKey(dataDir) {
   if (process.env.VAULT_MASTER_KEY) {
-    const key = Buffer.from(process.env.VAULT_MASTER_KEY, "base64");
+    let configuredKey = process.env.VAULT_MASTER_KEY.trim();
+    if ((configuredKey.startsWith('"') && configuredKey.endsWith('"')) ||
+        (configuredKey.startsWith("'") && configuredKey.endsWith("'"))) {
+      configuredKey = configuredKey.slice(1, -1).trim();
+    }
+    const key = Buffer.from(configuredKey, "base64");
     if (key.length !== 32) throw new Error("VAULT_MASTER_KEY must decode to exactly 32 bytes");
     return key;
   }
@@ -513,6 +518,10 @@ function createVaultServer(options = {}) {
       if (req.method === "GET" && pathname === "/api/session") {
         const session = sessionFor(req);
         return json(res, 200, { user: session?.user || null, csrfToken: session?.csrfToken || null });
+      }
+
+      if (req.method === "GET" && pathname === "/api/health") {
+        return json(res, 200, { ok: true, service: "trustvault-sentinel" });
       }
 
       if (req.method === "POST" && pathname === "/api/register") {

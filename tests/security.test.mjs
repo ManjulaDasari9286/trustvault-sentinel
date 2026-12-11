@@ -45,6 +45,12 @@ test.after(async () => {
   await fs.rm(tempDir, { recursive: true, force: true });
 });
 
+test("deployment health endpoint is available without authentication", async () => {
+  const result = await request("/api/health");
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.data, { ok: true, service: "trustvault-sentinel" });
+});
+
 test("server authorisation, permission levels, and immediate revocation hold under direct API calls", async () => {
   const owner = await register("owner@example.com");
   const viewer = await register("viewer@example.com");
@@ -172,5 +178,22 @@ test("deployment audit keys accept escaped and base64-encoded PEM values", async
   } finally {
     if (previousAuditKey === undefined) delete process.env.AUDIT_PRIVATE_KEY;
     else process.env.AUDIT_PRIVATE_KEY = previousAuditKey;
+  }
+});
+
+test("deployment vault keys accept quoted base64 values", async () => {
+  const previousVaultKey = process.env.VAULT_MASTER_KEY;
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "trustvault-deploy-vault-"));
+  let configuredVault;
+
+  try {
+    process.env.VAULT_MASTER_KEY = `"${crypto.randomBytes(32).toString("base64")}"`;
+    configuredVault = createVaultServer({ dataDir });
+    assert.equal(configuredVault.verifyAudit().valid, true);
+  } finally {
+    configuredVault?.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+    if (previousVaultKey === undefined) delete process.env.VAULT_MASTER_KEY;
+    else process.env.VAULT_MASTER_KEY = previousVaultKey;
   }
 });
